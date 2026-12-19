@@ -11,15 +11,19 @@ permissions:
 
 env:
   AUDIENCE: https://opencode.ai/console
-  OPENCODE_INFERENCE_URL: https://opencode.ai/inference/openai/v1/chat/completions
-  # 换成你实际要用来检查的模型
+  OPENCODE_CHAT_URL: https://opencode.ai/inference/openai/v1/chat/completions
   MODEL: deepseek-v4.1-flash-free
 
 jobs:
   ai-check:
     runs-on: ubuntu-latest
     steps:
-      - name: OIDC 换取 OpenCode token
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Fetch OpenCode token via OIDC
         env:
           CLIENT_ID: ${{ secrets.OPENCODE_CLIENT_ID }}
         run: |
@@ -27,7 +31,7 @@ jobs:
           oidc=$(curl -sSf --connect-timeout 10 --max-time 20 \
             -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" | jq -r '.value')
-          [[ -n "${oidc}" ]] || { echo "Failed to get OIDC token"; exit 1; }
+          [[ -n "${oidc}" ]] || { echo "OIDC token fetch failed"; exit 1; }
 
           token=$(curl -sSf --connect-timeout 10 --max-time 20 \
             -X POST https://opencode.ai/console/auth/oauth/token \
@@ -40,10 +44,9 @@ jobs:
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
 
-      - name: AI 检查请求
+      - name: AI inspection request
         run: |
           set -euo pipefail
-          # 这里的 content 就是你给 AI 的检查提示词，按需修改
           payload=$(jq -n \
             --arg model "${MODEL}" \
             '{
@@ -51,11 +54,11 @@ jobs:
               "messages": [
                 {
                   "role": "system",
-                  "content": "你是代码安全巡检助手，检查风险、漏洞、配置问题，输出简短巡检报告。"
+                  "content": "你是代码巡检助手，检查代码安全、配置风险、漏洞，输出巡检结果。"
                 },
                 {
                   "role": "user",
-                  "content": "执行今日安全检查，汇总风险。"
+                  "content": "读取当前仓库代码，执行安全检查。"
                 }
               ],
               "temperature": 0.2
@@ -65,6 +68,6 @@ jobs:
             -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
             -H "Content-Type: application/json" \
             -d "${payload}" \
-            "${OPENCODE_INFERENCE_URL}")
+            "${OPENCODE_CHAT_URL}")
 
-          echo "${resp}" | jq '.choices[0].message.content'
+          echo "$resp" | jq -r '.choices[0].message.content'
