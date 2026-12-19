@@ -1,39 +1,41 @@
-name: Daily Noon OpenCode AI Check
+name: Daily OpenCode AI Check
 on:
   schedule:
-    - cron: '0 4 * * *'
+    - cron: '0 4 * * *'  # UTC 04:00 = 北京时间 12:00
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  ai-check:
+  check:
     runs-on: ubuntu-latest
+    env:
+      OPENCODE_BASE: https://opencode.ai/inference/openai/v1/chat/completions
+      MODEL: 这里填你的模型ID
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: AI inspection
+      - name: Call OpenCode AI
         env:
-          OPENCODE_SK: ${{ secrets.OPENCODE_SK }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           set -euo pipefail
           payload=$(jq -n \
-            --arg model "deepseek-v4.1-flash-free" \
+            --arg model "${MODEL}" \
             '{
               "model": $model,
               "messages": [
-                {"role":"system","content":"代码巡检助手，输出安全风险"},
-                {"role":"user","content":"检查当前仓库代码"}
+                {"role":"system","content":"你是代码安全巡检助手"},
+                {"role":"user","content":"检查当前仓库代码风险"}
               ],
               "temperature": 0.2
             }')
-          resp=$(curl -sSf --connect-timeout 15 --max-time 60 \
-            -H "Authorization: Bearer ${OPENCODE_SK}" \
+          curl -sSf --connect-timeout 15 --max-time 60 \
+            -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
             -H "Content-Type: application/json" \
             -d "${payload}" \
-            "https://opencode.ai/inference/openai/v1/chat/completions")
-          echo "$resp" | jq -r '.choices[0].message.content'
+            "${OPENCODE_BASE}" | jq -r '.choices[0].message.content'
