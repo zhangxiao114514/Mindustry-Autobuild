@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 change behaviour or settings).
 
 ## [Unreleased]
+### Fixed
+- Crash (`NullPointerException` in `BuildJob.available`) when opening the drill field settings
+  before conduits are unlocked: defaults were captured before the game loaded content, and
+  `available()` now also treats a null block as unavailable.
 
 ## [1.3.8] - 2026-11-26
 ### Changed (#7, @deathbook)

@@ -42,14 +42,13 @@ public class DrillFieldJob extends BuildJob{
 
     // ---- settings ----
     public Drill drill;
-    public Block belt = Blocks.conveyor;
+    public Block belt, conduit;
     public Item target;
     public Mode mode = Mode.OUTPUT;
     /** allow item bridges in layout and routing */
     public boolean bridges = true;
     /** water boost: water rows fed from a water port */
     public boolean water;
-    public Block conduit = Blocks.conduit;
     /** also use smaller, lower-tier drills where the chosen one doesn't fit */
     public boolean mixDrills = true;
     /** tiles kept free around an interior output (server test: 1 for a 3x3 vault) */
@@ -65,6 +64,21 @@ public class DrillFieldJob extends BuildJob{
     volatile DrillLayoutPlanner current;
     /** price logistics as in this mode while planning (null = the chosen mode) */
     Mode logisticsMode;
+
+    boolean initialized;
+
+    /** defaults, once content is loaded (the mod is constructed before it) */
+    void defaults(){
+        if(initialized) return;
+        initialized = true;
+        if(belt == null) belt = Blocks.conveyor;
+        if(conduit == null) conduit = Blocks.conduit;
+    }
+
+    @Override
+    public void regionChanged(){
+        defaults();
+    }
 
     @Override
     public DrillFieldJob copyForSearch(){
@@ -120,6 +134,7 @@ public class DrillFieldJob extends BuildJob{
 
     @Override
     public void settings(Table c, Runnable rebuild){
+        defaults();
         ObjectIntMap<Item> ores = new ObjectIntMap<>();
         for(int x = ax; x <= bx; x++) for(int y = ay; y <= by; y++){
             Tile t = world.tile(x, y);
@@ -293,6 +308,7 @@ public class DrillFieldJob extends BuildJob{
     /** Main thread. Returns null (and sets error) if the settings can't work here. */
     @Override
     public Snapshot prepare(){
+        defaults();
         error = null;
         cancelled = false;
         Snapshot sn = new Snapshot();

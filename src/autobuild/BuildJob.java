@@ -174,7 +174,7 @@ public abstract class BuildJob implements Cloneable{
     // ------------------------------------------------------------------ blocks
 
     public static boolean available(Block b){
-        return b.isVisible() && b.environmentBuildable() && (state.rules.infiniteResources || b.unlockedNow());
+        return b != null && b.isVisible() && b.environmentBuildable() && (state.rules.infiniteResources || b.unlockedNow());
     }
 
     public static boolean needsPower(Block b){

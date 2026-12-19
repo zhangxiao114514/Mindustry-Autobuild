@@ -9,7 +9,14 @@ final class StateHeap{
     private int[] states = new int[256];
     private int size;
 
-    void clear(){ size = 0; }
+    void clear(){
+        size = 0;
+    }
+
+    /** Reset for a search: the arrays are kept, so the next add may need no allocation. */
+    void reset(){
+        size = 0;
+    }
     boolean isEmpty(){ return size == 0; }
     double priority(){ return priorities[0]; }
 
@@ -29,17 +36,20 @@ final class StateHeap{
     }
 
     int poll(){
-        int result = states[0], state = states[--size];
-        double priority = priorities[size];
-        int i = 0;
-        while(i < size / 2){
-            int child = i * 2 + 1;
-            if(child + 1 < size && Double.compare(priorities[child], priorities[child + 1]) > 0) child++;
-            if(Double.compare(priority, priorities[child]) <= 0) break;
-            priorities[i] = priorities[child]; states[i] = states[child];
-            i = child;
+        int result = states[0];
+        if(size > 0){
+            int state = states[--size];
+            double priority = priorities[size];
+            int i = 0;
+            while(i < size / 2){
+                int child = i * 2 + 1;
+                if(child + 1 < size && Double.compare(priorities[child], priorities[child + 1]) > 0) child++;
+                if(Double.compare(priority, priorities[child]) <= 0) break;
+                priorities[i] = priorities[child]; states[i] = states[child];
+                i = child;
+            }
+            priorities[i] = priority; states[i] = state;
         }
-        priorities[i] = priority; states[i] = state;
         return result;
     }
 }
