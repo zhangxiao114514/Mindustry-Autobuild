@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           payload=$(jq -n \
-            --arg model "你的模型" \
+            --arg model "deepseek-v4.1-flash-free" \
             '{
               "model": $model,
               "messages": [
