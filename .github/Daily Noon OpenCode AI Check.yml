@@ -1,73 +1,39 @@
 name: Daily Noon OpenCode AI Check
 on:
   schedule:
-    # UTC 04:00 = 北京时间 12:00
     - cron: '0 4 * * *'
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
-
-env:
-  AUDIENCE: https://opencode.ai/console
-  OPENCODE_CHAT_URL: https://opencode.ai/inference/openai/v1/chat/completions
-  MODEL: deepseek-v4.1-flash-free
 
 jobs:
   ai-check:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Fetch OpenCode token via OIDC
+      - name: AI inspection
         env:
-          CLIENT_ID: ${{ secrets.OPENCODE_CLIENT_ID }}
-        run: |
-          set -euo pipefail
-          oidc=$(curl -sSf --connect-timeout 10 --max-time 20 \
-            -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" | jq -r '.value')
-          [[ -n "${oidc}" ]] || { echo "OIDC token fetch failed"; exit 1; }
-
-          token=$(curl -sSf --connect-timeout 10 --max-time 20 \
-            -X POST https://opencode.ai/console/auth/oauth/token \
-            -d grant_type=urn:ietf:params:oauth:token-exchange \
-            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-            -d client_id="${CLIENT_ID}" \
-            -d subject_token="${oidc}" | jq -r '.access_token')
-          [[ -n "${token}" ]] || { echo "Token exchange failed"; exit 1; }
-
-          echo "::add-mask::$token"
-          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
-
-      - name: AI inspection request
+          OPENCODE_SK: ${{ secrets.OPENCODE_SK }}
         run: |
           set -euo pipefail
           payload=$(jq -n \
-            --arg model "${MODEL}" \
+            --arg model "你的模型" \
             '{
               "model": $model,
               "messages": [
-                {
-                  "role": "system",
-                  "content": "你是代码巡检助手，检查代码安全、配置风险、漏洞，输出巡检结果。"
-                },
-                {
-                  "role": "user",
-                  "content": "读取当前仓库代码，执行安全检查。"
-                }
+                {"role":"system","content":"代码巡检助手，输出安全风险"},
+                {"role":"user","content":"检查当前仓库代码"}
               ],
               "temperature": 0.2
             }')
-
           resp=$(curl -sSf --connect-timeout 15 --max-time 60 \
-            -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
+            -H "Authorization: Bearer ${OPENCODE_SK}" \
             -H "Content-Type: application/json" \
             -d "${payload}" \
-            "${OPENCODE_CHAT_URL}")
-
+            "https://opencode.ai/inference/openai/v1/chat/completions")
           echo "$resp" | jq -r '.choices[0].message.content'
