@@ -1,0 +1,70 @@
+name: Daily Noon OpenCode AI Check
+on:
+  schedule:
+    # UTC 04:00 = 北京时间 12:00
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AUDIENCE: https://opencode.ai/console
+  OPENCODE_INFERENCE_URL: https://opencode.ai/inference/openai/v1/chat/completions
+  # 换成你实际要用来检查的模型
+  MODEL: deepseek-v4.1-flash-free
+
+jobs:
+  ai-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: OIDC 换取 OpenCode token
+        env:
+          CLIENT_ID: ${{ secrets.OPENCODE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          oidc=$(curl -sSf --connect-timeout 10 --max-time 20 \
+            -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" | jq -r '.value')
+          [[ -n "${oidc}" ]] || { echo "Failed to get OIDC token"; exit 1; }
+
+          token=$(curl -sSf --connect-timeout 10 --max-time 20 \
+            -X POST https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="${CLIENT_ID}" \
+            -d subject_token="${oidc}" | jq -r '.access_token')
+          [[ -n "${token}" ]] || { echo "Token exchange failed"; exit 1; }
+
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
+      - name: AI 检查请求
+        run: |
+          set -euo pipefail
+          # 这里的 content 就是你给 AI 的检查提示词，按需修改
+          payload=$(jq -n \
+            --arg model "${MODEL}" \
+            '{
+              "model": $model,
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "你是代码安全巡检助手，检查风险、漏洞、配置问题，输出简短巡检报告。"
+                },
+                {
+                  "role": "user",
+                  "content": "执行今日安全检查，汇总风险。"
+                }
+              ],
+              "temperature": 0.2
+            }')
+
+          resp=$(curl -sSf --connect-timeout 15 --max-time 60 \
+            -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "${payload}" \
+            "${OPENCODE_INFERENCE_URL}")
+
+          echo "${resp}" | jq '.choices[0].message.content'
