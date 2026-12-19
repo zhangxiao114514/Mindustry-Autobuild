@@ -65,12 +65,8 @@ public class DrillFieldJob extends BuildJob{
     /** price logistics as in this mode while planning (null = the chosen mode) */
     Mode logisticsMode;
 
-    boolean initialized;
-
     /** defaults, once content is loaded (the mod is constructed before it) */
     void defaults(){
-        if(initialized) return;
-        initialized = true;
         if(belt == null) belt = Blocks.conveyor;
         if(conduit == null) conduit = Blocks.conduit;
     }
@@ -101,10 +97,17 @@ public class DrillFieldJob extends BuildJob{
     @Override
     public PortKind extraKind(){ return outKind; }
 
-    @Override
-    public boolean ready(){
-        return target != null && drill != null && belt != null && drill.tier >= target.hardness;
+    /** why the selection can't be planned, or null */
+    public String problem(){
+        defaults();
+        if(target == null) return Tr.t("drill.noOre");
+        if(drill == null || drill.tier < target.hardness) return Tr.t("drill.noDrill", target.localizedName);
+        if(belt == null || !available(belt)) return Tr.t("drill.noBelt");
+        return null;
     }
+
+    @Override
+    public boolean ready(){ return problem() == null; }
 
     /** world tile the planner delivers items into for an output port */
     public int[] sinkTile(Port p){
@@ -122,6 +125,7 @@ public class DrillFieldJob extends BuildJob{
 
     /** Optional water consumer that boosts this drill, or null. */
     public static ConsumeLiquid waterBoost(Block b){
+        if(b == null) return null;
         for(Consume c : b.optionalConsumers) if(c instanceof ConsumeLiquid cl && cl.liquid == Liquids.water) return cl;
         return null;
     }
@@ -308,9 +312,9 @@ public class DrillFieldJob extends BuildJob{
     /** Main thread. Returns null (and sets error) if the settings can't work here. */
     @Override
     public Snapshot prepare(){
-        defaults();
-        error = null;
+        error = problem();
         cancelled = false;
+        if(error != null) return null;
         Snapshot sn = new Snapshot();
         sn.rw = bx - ax + 1; sn.rh = by - ay + 1; sn.s = drill.size;
         sn.types = drillTypes();

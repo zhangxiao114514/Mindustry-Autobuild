@@ -121,7 +121,6 @@ public class GridRouter{
             double g = cost[i];
             if(priority > g + h(u, v, tu, tv, ts) + 1e-9) continue;
             Start st = prev[i] < 0 ? startOf.get(i) : null;
-            if(st == null && prev[i] >= 0 && lastStart != null && lastStart.source) st = lastStart; // the start block itself is never relaxed
             boolean source = st != null && st.source;
             int a = m < 4 ? m : m < 8 ? m - 4 : -1;
             int back = a < 0 ? -1 : (a + 2) % 4;
@@ -214,6 +213,7 @@ public class GridRouter{
         lastCost = Double.MAX_VALUE;
         Set<Integer> banned = new HashSet<>();
         for(int attempt = 0; attempt < 6; attempt++){
+            lastStart = null;
             int[] hit = {-1, -1};
             search(starts, tu, tv, ts, banned, hit);
             if(hit[0] < 0) return null;
@@ -223,11 +223,10 @@ public class GridRouter{
                 lastCost = cost[hit[0]];
                 return steps;
             }
-            // The crossing tile is the blocked network's own tile: it stays buildable, so the
-            // retry re-adds it and the next attempt bans the newest crossing only.
-            banned.remove(dup);
+            // Reject self-crossing routes; retry while banning all crossing tiles found so far.
             banned.add(dup);
         }
+        lastStart = null;
         return null;
     }
 

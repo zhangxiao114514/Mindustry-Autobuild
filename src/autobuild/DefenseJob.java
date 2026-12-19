@@ -89,7 +89,7 @@ public class DefenseJob extends BuildJob{
 
     /** defaults, once content is loaded (the mod is constructed before it) */
     void defaults(){
-        if(initialized) return;
+        if(initialized || Blocks.duo == null) return;
         initialized = true;
         turrets.add((Turret)Blocks.duo, (Turret)Blocks.hail);
         ammo.add(Items.graphite);
@@ -144,6 +144,7 @@ public class DefenseJob extends BuildJob{
 
     /** why the selection can't be planned, or null */
     public String problem(){
+        defaults();
         if(turrets.isEmpty()) return Tr.t("def.selectTurret");
         for(Turret t : turrets){
             if(t instanceof ItemTurret it && !ammo.contains(i -> it.ammoTypes.containsKey(i))) return Tr.t("def.selectAmmo", t.localizedName);
@@ -151,6 +152,7 @@ public class DefenseJob extends BuildJob{
             if(t instanceof LaserTurret && (liquid == null || !coolantOk(liquid))) return Tr.t("def.needsCoolant", t.localizedName);
         }
         if(belt == null || !available(belt)) return Tr.t("def.noBelt");
+        if(liquidUsed() && ((conduit == null || !available(conduit)) || !available(Blocks.liquidRouter))) return Tr.t("def.noConduits");
         if(powerUsed() && powerNode() == null) return Tr.t("def.noNodes");
         int area = (bx - ax + 1) * (by - ay + 1);
         if(area > DefensePlanner.MAX_AREA) return Tr.t("def.tooLarge", area, DefensePlanner.MAX_AREA);
@@ -356,6 +358,7 @@ public class DefenseJob extends BuildJob{
 
     @Override
     public void settings(Table c, Runnable rebuild){
+        defaults();
         Seq<Turret> all = availableTurrets();
         turrets.retainAll(all::contains);
         c.add(threatText).row();
@@ -648,7 +651,7 @@ public class DefenseJob extends BuildJob{
     }
 
     static int pathCost(Block b){
-        return b.solid ? EnemyRoutes.healthCost(b.health) : 0;
+        return b != null && b.solid ? EnemyRoutes.healthCost(b.health) : 0;
     }
 
     Type base(Block b, int kind){

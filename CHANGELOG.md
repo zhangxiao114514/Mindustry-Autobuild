@@ -10,6 +10,9 @@ change behaviour or settings).
 - Crash (`NullPointerException` in `BuildJob.available`) when opening the drill field settings
   before conduits are unlocked: defaults were captured before the game loaded content, and
   `available()` now also treats a null block as unavailable.
+- Planner hardening: a source start no longer leaks into later routing searches, failed routes
+  reset their metadata, and missing drill / belt / conduit selections show a localized error
+  instead of failing inside planning.
 
 ## [1.3.8] - 2026-11-26
 ### Changed (#7, @deathbook)

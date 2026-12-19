@@ -11,11 +11,13 @@ public class GridRouterTest{
 
     public static void main(String[] args){
         heap();
+        heapEdges();
         sameTileStarts();
+        sourceFieldIsolation();
         bridgeStartPrice();
         randomRoutes();
         cancellation();
-        System.out.println("GRID ROUTER OK: heap oracle, start identity, 160 A*/Dijkstra comparisons, cancellation");
+        System.out.println("GRID ROUTER OK: heap oracle, heap edges, start identity, A*/Dijkstra comparisons, cancellation");
     }
 
     static void heap(){
@@ -36,6 +38,19 @@ public class GridRouterTest{
         require(heap.isEmpty(), "heap reset");
     }
 
+    static void heapEdges(){
+        StateHeap heap = new StateHeap();
+        require(heap.isEmpty(), "new heap not empty");
+        heap.clear();
+        require(heap.isEmpty(), "clear on empty heap");
+        heap.add(4, 9);
+        require(heap.priority() == 4 && heap.poll() == 9, "single-element heap");
+        require(heap.isEmpty(), "heap not empty after single poll");
+        heap.clear();
+        heap.add(3, 13); heap.add(1, 11); heap.add(2, 12);
+        require(heap.poll() == 11 && heap.poll() == 12 && heap.poll() == 13 && heap.isEmpty(), "heap reuse order");
+    }
+
     static void sameTileStarts(){
         GridRouter router = new GridRouter(8, 5, OPEN);
         Start cheap = new Start(1, 2, 2, 0, false);
@@ -45,6 +60,22 @@ public class GridRouterTest{
         require(path.get(0).kind == GridRouter.PIPE, "wrong source block");
         router.route(Collections.emptyList(), 6, 2, 1);
         require(router.lastStart == null && router.lastCost == Double.MAX_VALUE, "stale failed-route metadata");
+    }
+
+    static void sourceFieldIsolation(){
+        Grid grid = new Grid(){
+            public double tileCost(int u, int v){ return v == 0 ? 1 : -1; }
+            public boolean pushOk(int u, int v){ return u == 0; }
+        };
+        List<Start> starts = Collections.singletonList(new Start(0, 0, -1, 0, true));
+        GridRouter router = new GridRouter(5, 1, grid);
+        List<Step> path = router.route(starts, 3, 0, 1);
+        require(path != null && router.lastStart != null && router.lastStart.source, "source route failed");
+        double[][] got = router.field(starts);
+        double[][] want = new GridRouter(5, 1, grid).field(starts);
+        for(int u = 0; u < 5; u++) require(Double.compare(got[u][0], want[u][0]) == 0, "field polluted by previous source route at " + u);
+        List<Step> again = router.route(starts, 4, 0, 1);
+        require(again != null && router.lastCost == 4, "source route changed after field");
     }
 
     static void bridgeStartPrice(){

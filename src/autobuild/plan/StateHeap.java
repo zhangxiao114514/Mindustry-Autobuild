@@ -13,10 +13,6 @@ final class StateHeap{
         size = 0;
     }
 
-    /** Reset for a search: the arrays are kept, so the next add may need no allocation. */
-    void reset(){
-        size = 0;
-    }
     boolean isEmpty(){ return size == 0; }
     double priority(){ return priorities[0]; }
 
