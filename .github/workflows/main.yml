@@ -4,6 +4,10 @@ on:
     - cron: '0 4 * * *'  # UTC 04:00 = 北京时间 12:00
   workflow_dispatch:
 
+concurrency:
+  group: daily-opencode-ai-check
+  cancel-in-progress: false
+
 permissions:
   id-token: write
   contents: read
@@ -11,6 +15,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       OPENCODE_BASE: https://opencode.ai/inference/openai/v1/chat/completions
       MODEL: deepseek-v4.1-flash-free
@@ -25,15 +30,37 @@ jobs:
           AUDIENCE: https://opencode.ai/console
         run: |
           set -euo pipefail
-          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
-          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+          request() {
+            local output="$1"; shift
+            local attempt code
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -sS -o "$output" -w '%{http_code}' \
+                --connect-timeout 15 --max-time 60 "$@") || code=000
+              if [[ "$code" == 2* ]]; then return 0; fi
+              echo "OpenCode sign-in request failed: HTTP $code (attempt $attempt/5)" >&2
+              cat "$output" >&2 || true
+              if [[ "$code" != "429" && "$code" != 5* && "$code" != "000" ]]; then
+                return 1
+              fi
+              if [[ "$attempt" -lt 5 ]]; then sleep $((attempt * 15)); fi
+            done
+            return 1
+          }
+
+          oidc_file=$(mktemp)
+          token_file=$(mktemp)
+          request "$oidc_file" --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE"
+          oidc=$(jq -er '.value' "$oidc_file")
+          request "$token_file" https://opencode.ai/console/auth/oauth/token \
             -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
             -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
             -d client_id=sk_988c72ae-7002-47ea-afd2-b5dba55dc9eb \
-            -d subject_token="$oidc" | jq -r .access_token)
+            -d subject_token="$oidc"
+          token=$(jq -er '.access_token' "$token_file")
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+          rm -f "$oidc_file" "$token_file"
 
       - name: Call OpenCode AI
         run: |
@@ -48,8 +75,21 @@ jobs:
               ],
               "temperature": 0.2
             }')
-          curl -sSf --connect-timeout 15 --max-time 60 \
-            -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
-            -H "Content-Type: application/json" \
-            -d "${payload}" \
-            "${OPENCODE_BASE}" | jq -r '.choices[0].message.content'
+          response=$(mktemp)
+          attempt=1
+          while true; do
+            code=$(curl -sS -o "$response" -w '%{http_code}' \
+              --connect-timeout 15 --max-time 120 \
+              -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d "${payload}" \
+              "${OPENCODE_BASE}") || code=000
+            if [[ "$code" == 2* ]]; then break; fi
+            echo "OpenCode request failed: HTTP $code (attempt $attempt/5)" >&2
+            cat "$response" >&2 || true
+            if [[ "$code" != "429" && "$code" != 5* && "$code" != "000" ]]; then exit 1; fi
+            if [[ "$attempt" -ge 5 ]]; then exit 1; fi
+            sleep $((attempt * 15))
+            attempt=$((attempt + 1))
+          done
+          jq -er '.choices[0].message.content' "$response" | tee -a "$GITHUB_STEP_SUMMARY"
