@@ -1,0 +1,41 @@
+name: Daily OpenCode AI Check
+on:
+  schedule:
+    - cron: '0 4 * * *'  # UTC 04:00 = 北京时间 12:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      OPENCODE_BASE: https://opencode.ai/inference/openai/v1/chat/completions
+      MODEL: 这里填你的模型ID
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Call OpenCode AI
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          set -euo pipefail
+          payload=$(jq -n \
+            --arg model "${MODEL}" \
+            '{
+              "model": $model,
+              "messages": [
+                {"role":"system","content":"你是代码安全巡检助手"},
+                {"role":"user","content":"检查当前仓库代码风险"}
+              ],
+              "temperature": 0.2
+            }')
+          curl -sSf --connect-timeout 15 --max-time 60 \
+            -H "Authorization: Bearer ${OPENCODE_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "${payload}" \
+            "${OPENCODE_BASE}" | jq -r '.choices[0].message.content'
